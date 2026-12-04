@@ -31,7 +31,7 @@ NAME = {"cheap": "Cheap", "normal": "Normal", "expensive": "Expensive"}
 # ---------------------------------------------------------------- ntfy
 
 def ntfy(title, message, priority=3, tags=None, at=None, dry=False):
-    url = os.environ.get("NTFY_URL", "https://ntfy.sh").rstrip("/")
+    url = (os.environ.get("NTFY_URL") or "https://ntfy.sh").rstrip("/")
     topic = os.environ.get("NTFY_TOPIC", "")
     body = {"topic": topic, "title": title, "message": message, "priority": priority}
     if tags:
