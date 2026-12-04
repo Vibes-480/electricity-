@@ -7,6 +7,8 @@ Data: Energi Data Service (Energinet), no key needed.
   - DatahubPricelist: grid tariffs, Energinet tariffs and elafgift (DKK/kWh, ex VAT).
 """
 import json
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -25,8 +27,16 @@ def load_config():
 def _get(dataset, params):
     url = API + dataset + "?" + urllib.parse.urlencode(params)
     req = urllib.request.Request(url, headers={"User-Agent": "electricity-alerts/1.0"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.loads(r.read().decode("utf-8"))["records"]
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return json.loads(r.read().decode("utf-8"))["records"]
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or attempt == 5:
+                raise
+            wait = int(e.headers.get("Retry-After") or 0) or 10 * (attempt + 1)
+            print(f"{dataset}: HTTP {e.code}, retrying in {wait}s")
+            time.sleep(min(wait, 90))
 
 
 def _utc(s):
