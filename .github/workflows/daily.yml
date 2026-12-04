@@ -1,0 +1,50 @@
+name: Daily prices
+
+on:
+  schedule:
+    # Every 30 min 12:00-16:30 UTC (13-17 Danish winter time, 14-18 summer).
+    # The script itself waits until 14:00 Danish time and only sends once a day.
+    - cron: "5,35 12-16 * * *"
+    # Early morning refresh of the page data
+    - cron: "15 5 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "normal, force (send again), dry-run, test, stats"
+        default: "normal"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      NTFY_URL: ${{ secrets.NTFY_URL }}
+      NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run
+        run: |
+          case "${{ github.event.inputs.mode || 'normal' }}" in
+            force)   python daily.py --force ;;
+            dry-run) python daily.py --dry-run ;;
+            test)    python daily.py --test ;;
+            stats)   python stats.py 60 ;;
+            *)       python daily.py ;;
+          esac
+      - name: Save page data
+        run: |
+          git config user.name "electricity-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || (git commit -m "Update prices" && git push)

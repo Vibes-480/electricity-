@@ -1,0 +1,24 @@
+{
+  "price_area": "DK1",
+  "grid_company_gln": "5790000610976",
+  "grid_tariff_code": "TNT1009",
+  "energinet_gln": "5790000432752",
+  "energinet_codes": ["40000", "41000", "EA-001"],
+  "supplier_markup_kr": 0.0,
+  "vat": 0.25,
+
+  "writeup_hour": 14,
+  "warn_expensive_kr": 4.0,
+  "warn_extreme_kr": 6.0,
+  "warn_minutes_before": 120,
+  "cheap_alert_kr": 1.0,
+  "cheap_alert_minutes_before": 60,
+  "quiet_start_hour": 23,
+  "quiet_end_hour": 7,
+
+  "appliances": [
+    {"name": "Washer", "emoji": "👕", "hours": 2.0, "kwh": 1.0},
+    {"name": "Dryer", "emoji": "🌀", "hours": 1.5, "kwh": 2.5},
+    {"name": "Dishwasher", "emoji": "🍽️", "hours": 3.0, "kwh": 1.2}
+  ]
+}

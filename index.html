@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#191919">
+<title>Strøm</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root {
+    --bg: #111; --surface: #191919; --ink: #f2f2f2; --ink-2: #a8a8a8; --ink-3: #7a7a7a;
+    --grid: #303030; --axis: #474747; --ring: rgba(255,255,255,0.10);
+    --cheap: #0aac23; --normal: #fbb315; --expensive: #f18a59; --extreme: #dc3c3d;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width: 760px; margin: 0 auto; padding: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--ring); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  h2 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 0 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+  .now { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .big { font-size: 44px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .unit { color: var(--ink-2); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 99px;
+          font-size: 13px; font-weight: 600; background: #262626; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .sub { color: var(--ink-2); margin-top: 4px; }
+  .warn { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: #2a1d17; }
+  .warn.extreme { background: #2e1414; }
+  .chartwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; position: relative; }
+  svg { display: block; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); margin-top: 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  #tip { position: fixed; pointer-events: none; background: #262626; border: 1px solid var(--ring); border-radius: 8px;
+         padding: 6px 9px; font-size: 13px; display: none; z-index: 5; white-space: nowrap; }
+  .apps div { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--grid); }
+  .apps div:first-child { border-top: 0; }
+  .apps b { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--ink-3); font-size: 13px; }
+  button { background: #262626; color: var(--ink); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  td, th { padding: 4px 6px; text-align: left; border-top: 1px solid var(--grid); }
+  th { color: var(--ink-2); font-weight: 600; }
+  td.r, th.r { text-align: right; }
+  .err { color: var(--expensive); }
+</style>
+</head>
+<body>
+<main>
+  <div class="card" id="nowCard"><h2>Right now</h2><div class="muted">Loading prices…</div></div>
+
+  <div class="card">
+    <h2 id="chartTitle">Today and tomorrow · kr/kWh incl. everything</h2>
+    <div class="chartwrap" id="chartwrap"><svg id="chart" role="img" aria-label="Hourly electricity prices"></svg></div>
+    <div class="legend">
+      <span><i class="dot" style="background:var(--cheap)"></i>Cheap</span>
+      <span><i class="dot" style="background:var(--normal)"></i>Normal</span>
+      <span><i class="dot" style="background:var(--expensive)"></i>Expensive</span>
+      <span><i class="dot" style="background:var(--extreme)"></i>Extreme</span>
+      <span style="margin-left:auto"><button id="tableBtn">Show as table</button></span>
+    </div>
+    <div id="table" hidden></div>
+  </div>
+
+  <div class="card"><h2>Best time to start</h2><div class="apps" id="apps"></div>
+    <div class="muted" style="margin-top:6px">From now until the last known price. Savings compare with starting right now.</div></div>
+
+  <div class="muted" id="updated" style="text-align:center"></div>
+</main>
+<div id="tip"></div>
+
+<script>
+const DATA_URL = "https://raw.githubusercontent.com/Vibes-480/Electricity/main/data/prices.json";
+const CAT = { cheap: "Cheap", normal: "Normal", expensive: "Expensive", extreme: "Extreme" };
+const ICON = { cheap: "🟢", normal: "🟡", expensive: "🔴", extreme: "🚨" };
+const fmt = x => x.toFixed(2).replace(".", ",");
+const tz = { timeZone: "Europe/Copenhagen" };
+const hm = d => d.toLocaleTimeString("da-DK", { ...tz, hour: "2-digit", minute: "2-digit" });
+const hh = d => d.toLocaleTimeString("da-DK", { ...tz, hour: "2-digit" });
+const dayName = d => d.toLocaleDateString("en-GB", { ...tz, weekday: "short", day: "numeric", month: "short" });
+const dayKey = d => d.toLocaleDateString("sv-SE", tz);
+let D, H;
+
+function cat(h) { return h.kr >= D.warn_extreme_kr ? "extreme" : h.cat; }
+function color(c) { return `var(--${c})`; }
+
+async function load() {
+  try {
+    const r = await fetch(DATA_URL + "?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    D = await r.json();
+    localStorage.setItem("prices", JSON.stringify(D));
+  } catch (e) {
+    const c = localStorage.getItem("prices");
+    if (!c) { document.getElementById("nowCard").innerHTML = `<h2>Right now</h2><div class="err">Couldn't load prices (${e.message}).</div>`; return; }
+    D = JSON.parse(c);
+  }
+  H = D.hours.map(h => ({ ...h, t: new Date(h.t) }));
+  render();
+}
+
+function render() {
+  const now = new Date();
+  const curIdx = H.findIndex(h => h.t <= now && now < new Date(+h.t + 3600e3));
+  renderNow(now, curIdx);
+  renderChart(curIdx);
+  renderApps(now);
+  renderTable();
+  document.getElementById("updated").textContent =
+    "Prices updated " + new Date(D.updated).toLocaleString("da-DK", { ...tz, dateStyle: "short", timeStyle: "short" }) +
+    " · Odense (DK1), Vores Elnet tariff";
+}
+
+function renderNow(now, i) {
+  const el = document.getElementById("nowCard");
+  if (i < 0) { el.innerHTML = `<h2>Right now</h2><div class="muted">No price for this hour yet. The page updates after 14:00.</div>`; return; }
+  const h = H[i], c = cat(h);
+  let j = i; while (j + 1 < H.length && cat(H[j + 1]) === c && +H[j + 1].t - +H[j].t === 3600e3) j++;
+  const until = new Date(+H[j].t + 3600e3);
+  const next = H[j + 1];
+  let html = `<h2>Right now</h2><div class="now"><span class="big">${fmt(h.kr)}</span><span class="unit">kr/kWh</span>
+    <span class="pill"><i class="dot" style="background:${color(c)}"></i>${CAT[c]}</span></div>
+    <div class="sub">${CAT[c]} until ${hm(until)}${next ? `, then ${CAT[cat(next)].toLowerCase()} (${fmt(next.kr)} kr)` : ""}.</div>`;
+  // next expensive window
+  const up = H.slice(i).find(x => x.kr >= D.warn_expensive_kr);
+  if (up) {
+    const k = H.indexOf(up); let e = k, peak = up.kr;
+    while (e + 1 < H.length && H[e + 1].kr >= D.warn_expensive_kr) { e++; peak = Math.max(peak, H[e].kr); }
+    const ext = peak >= D.warn_extreme_kr;
+    const end = new Date(+H[e].t + 3600e3);
+    const when = up.t <= now ? `now until ${hm(end)}` : `${dayKey(up.t) === dayKey(now) ? "" : dayName(up.t) + " "}${hm(up.t)}–${hm(end)}`;
+    html += `<div class="warn ${ext ? "extreme" : ""}">${ext ? "🚨 Extreme" : "🔴 Expensive"} ${when}, up to ${fmt(peak)} kr</div>`;
+  }
+  el.innerHTML = html;
+}
+
+function renderChart(curIdx) {
+  const svg = document.getElementById("chart");
+  const wrapW = document.getElementById("chartwrap").clientWidth;
+  const left = 26, top = 18, ph = 190, bottom = 34, gap = H.length > 40 ? 1 : 2;
+  const bw = Math.max(4, Math.min(18, (wrapW - left - 8) / H.length - gap));
+  const W = left + H.length * (bw + gap) + 8, Hh = top + ph + bottom;
+  const max = Math.max(D.warn_extreme_kr * 1.05, ...H.map(h => h.kr));
+  const y = v => top + ph - (Math.max(0, v) / max) * ph;
+  const step = max > 8 ? 2 : 1;
+  let s = "";
+  for (let v = 0; v <= max; v += step) {
+    s += `<line x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${v ? "var(--grid)" : "var(--axis)"}" stroke-width="1"/>`;
+    s += `<text x="${left - 6}" y="${y(v) + 4}" text-anchor="end" fill="var(--ink-3)" font-size="11">${v}</text>`;
+  }
+  // limit lines
+  [[D.warn_expensive_kr, "var(--expensive)"], [D.warn_extreme_kr, "var(--extreme)"]].forEach(([v, c]) => {
+    s += `<line x1="${left}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="4 4" stroke-width="1" opacity=".7"/>`;
+  });
+  let prevDay = null;
+  H.forEach((h, i) => {
+    const x = left + i * (bw + gap), c = cat(h), yy = y(h.kr), hgt = Math.max(2, top + ph - yy);
+    const r = Math.min(3, bw / 2, hgt);
+    // rounded top, square base
+    s += `<path d="M${x},${top + ph} V${yy + r} Q${x},${yy} ${x + r},${yy} H${x + bw - r} Q${x + bw},${yy} ${x + bw},${yy + r} V${top + ph} Z" fill="${color(c)}" ${i < curIdx ? 'opacity=".45"' : ""}/>`;
+    s += `<rect x="${x - gap / 2}" y="${top}" width="${bw + gap}" height="${ph}" fill="transparent" data-i="${i}"/>`;
+    const hr = +hh(h.t);
+    if (hr % (bw < 8 ? 6 : 3) === 0) s += `<text x="${x + bw / 2}" y="${top + ph + 14}" text-anchor="middle" fill="var(--ink-3)" font-size="11">${String(hr).padStart(2, "0")}</text>`;
+    const dk = dayKey(h.t);
+    if (dk !== prevDay) {
+      if (prevDay) s += `<line x1="${x - gap / 2}" x2="${x - gap / 2}" y1="${top - 6}" y2="${top + ph + 4}" stroke="var(--axis)"/>`;
+      s += `<text x="${x}" y="${top + ph + 29}" fill="var(--ink-2)" font-size="12">${dayName(h.t)}</text>`;
+      prevDay = dk;
+    }
+  });
+  if (curIdx >= 0) {
+    const x = left + curIdx * (bw + gap) + bw / 2;
+    s += `<line x1="${x}" x2="${x}" y1="${top - 10}" y2="${top + ph}" stroke="var(--ink)" stroke-width="2"/>`;
+    s += `<text x="${x}" y="${top - 12}" text-anchor="middle" fill="var(--ink)" font-size="11">now</text>`;
+  }
+  svg.setAttribute("width", W); svg.setAttribute("height", Hh);
+  svg.setAttribute("viewBox", `0 0 ${W} ${Hh}`);
+  svg.innerHTML = s;
+
+  const tip = document.getElementById("tip");
+  const show = (ev) => {
+    const t = ev.target.closest("[data-i]"); if (!t) { tip.style.display = "none"; return; }
+    const h = H[+t.dataset.i], c = cat(h);
+    tip.innerHTML = `<b>${dayName(h.t)} ${hm(h.t)}–${hm(new Date(+h.t + 3600e3))}</b><br>${ICON[c]} ${CAT[c]} · <b>${fmt(h.kr)}</b> kr/kWh<br><span class="muted">spot part ${fmt(h.spot)} kr</span>`;
+    tip.style.display = "block";
+    const px = ev.touches ? ev.touches[0].clientX : ev.clientX, py = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    tip.style.left = Math.min(window.innerWidth - tip.offsetWidth - 8, Math.max(8, px - tip.offsetWidth / 2)) + "px";
+    tip.style.top = Math.max(8, py - tip.offsetHeight - 14) + "px";
+  };
+  svg.onpointermove = show; svg.onpointerdown = show;
+  svg.onpointerleave = () => tip.style.display = "none";
+}
+
+function renderApps(now) {
+  const el = document.getElementById("apps");
+  const future = H.filter(h => +h.t + 3600e3 > +now);
+  if (!future.length) { el.innerHTML = `<div class="muted">No prices ahead yet.</div>`; return; }
+  // price at any moment = price of its hour; integrate in 15-minute steps
+  const priceAt = t => { const h = H.find(h => h.t <= t && t < new Date(+h.t + 3600e3)); return h ? h.kr : null; };
+  const lastEnd = +future[future.length - 1].t + 3600e3;
+  const q = 15 * 60e3;
+  const start0 = Math.ceil(+now / q) * q;
+  el.innerHTML = (D.appliances || []).map(a => {
+    const n = Math.round(a.hours * 4);
+    const avgFrom = s => { let sum = 0; for (let k = 0; k < n; k++) { const p = priceAt(new Date(s + k * q)); if (p == null) return null; sum += p; } return sum / n; };
+    let best = null;
+    for (let s = start0; s + n * q <= lastEnd; s += q) { const v = avgFrom(s); if (v != null && (!best || v < best.v)) best = { s, v }; }
+    if (!best) return `<div><span>${a.emoji} ${a.name}</span><span class="muted">not enough prices ahead</span></div>`;
+    const nowV = avgFrom(start0);
+    const save = nowV != null ? (nowV - best.v) * a.kwh : 0;
+    const bd = new Date(best.s);
+    const when = best.s === start0 ? "now" : (dayKey(bd) === dayKey(now) ? "" : dayName(bd) + " ") + hm(bd);
+    return `<div><span>${a.emoji} ${a.name} <span class="muted">(${a.hours} h)</span></span>
+      <span><b>${when}</b> <span class="muted">${fmt(best.v)} kr/kWh${save >= 0.5 ? ` · saves ~${Math.round(save)} kr` : ""}</span></span></div>`;
+  }).join("");
+}
+
+function renderTable() {
+  document.getElementById("table").innerHTML = `<table><tr><th>Day</th><th>Hour</th><th>Level</th><th class="r">kr/kWh</th></tr>` +
+    H.map(h => `<tr><td>${dayName(h.t)}</td><td>${hm(h.t)}</td><td>${ICON[cat(h)]} ${CAT[cat(h)]}</td><td class="r">${fmt(h.kr)}</td></tr>`).join("") + `</table>`;
+}
+document.getElementById("tableBtn").onclick = () => {
+  const t = document.getElementById("table"); t.hidden = !t.hidden;
+  document.getElementById("tableBtn").textContent = t.hidden ? "Show as table" : "Hide table";
+};
+
+load();
+setInterval(() => H && render(), 60e3);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+window.addEventListener("resize", () => H && render());
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
