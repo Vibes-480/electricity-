@@ -1,6 +1,6 @@
 # Strøm – electricity price alerts (Odense, DK1)
 
-- **Page:** https://vibes-480.github.io/Electricity/ (add to home screen)
+- **Page:** https://vibes-480.github.io/electricity-/ (add to home screen)
 - **Daily at 14:00:** ntfy write-up of tomorrow's hours (cheap / normal / expensive), best start times, and scheduled warnings.
 - **Warnings:** 2 h before hours above `warn_expensive_kr` (high priority) or `warn_extreme_kr` (max priority). Quiet hours 23–07 except extreme.
 - **Very cheap:** 1 h before hours at or below `cheap_alert_kr`, or when the spot price is negative.
