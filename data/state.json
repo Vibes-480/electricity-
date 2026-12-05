@@ -1,9 +1,9 @@
 {
- "writeup_for": "2026-12-05",
+ "writeup_for": "2026-12-06",
  "alerts": [
   {
-   "at": "2026-12-05T14:00:00+00:00",
-   "title": "🔴 Expensive power 17:00–20:00"
+   "at": "2026-12-06T14:00:00+00:00",
+   "title": "🔴 Expensive power 17:00–19:00"
   }
  ]
 }
