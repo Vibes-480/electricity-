@@ -1,4 +1,9 @@
 {
- "writeup_for": "2026-12-22",
- "alerts": []
+ "writeup_for": "2026-12-23",
+ "alerts": [
+  {
+   "at": "2026-12-23T21:00:00+00:00",
+   "title": "💸 Very cheap power 23:00–00:00"
+  }
+ ]
 }
